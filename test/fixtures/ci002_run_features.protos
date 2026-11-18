@@ -1,7 +1,7 @@
 // CI002: installed-VSIX execution assertions.
 // Semantics belong to guillermomolina/protos.
 
-Assertions: import("std:test/Assertions")
+Assertions: import("std:test/assertions")
 
 // Generic for and its result.
 values: [1, 2, 3]

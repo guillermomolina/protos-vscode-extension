@@ -18,11 +18,11 @@ The exact published runtime identity is recorded in
 
 ```text
 repository      = guillermomolina/protos
-source revision = b20271369d00f8937890a4a94048bb1754b688b8
-release tag     = v0.3.442
-release asset   = protos-0.3.442-native-linux-x86_64.zip
-asset sha256    = e3aea0bc715a0351cf09d5fe3a52471d444ab17b80924cc7630bf96f2a289380
-graalvm release = 25.4.4.1.1
+source revision = 6b66acf256157dcaec4810c5ab5ec83a5026b939
+release tag     = v0.4.158
+release asset   = protos-0.4.158-native-linux-x86_64.zip
+asset sha256    = 08ba2986c5efa82d1a4f670a9fb7c2e10bc67609e7e81836e94920a7704d5233
+graalvm release = 25.5.5.0.3
 ```
 
 For acceptance, the lock is the authority for both the exact Protos source

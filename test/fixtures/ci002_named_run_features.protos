@@ -1,7 +1,7 @@
 // CI002 D237: installed-VSIX execution assertions.
 // Canonical semantics belong to guillermomolina/protos.
 
-Assertions: import("std:test/Assertions")
+Assertions: import("std:test/assertions")
 
 triple: (first, second, third: 30) => [first, second, third]
 
