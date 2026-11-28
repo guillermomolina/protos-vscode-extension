@@ -121,3 +121,29 @@ groupedCall: namedClosure((createdByCall: 1), second: 2)
 
 // These spellings inside strings are never source operators.
 textualSyntax: "for(i in values) { return ~i }"
+
+// CI003: contextual match is ordinary caseOf syntax.
+matchedConstant: match(1) { 0: 11; 1: 23; Any: 53 }
+
+matchedCapture: match(["data", 42]) {
+    ["data", Capture]: payload => payload
+    Any: null
+}
+
+matchedExplicit: match(1) { 1: () => 23 }
+matchedGrouped: match(1) { 1: (() => 23) }
+matchedObject: match(1) { 1: { value: 23 } }
+
+// match and caseOf remain ordinary identifiers.
+match: (value, action: () => value) => action()
+caseOf: (value) => value
+ordinaryMatch: match(42)
+ordinaryCaseOf: caseOf(42)
+escapedMatch: (match)(42) { 23 }
+
+matchReceiver: {
+    match: (value) => value
+    caseOf: (value) => value
+}
+ordinaryMemberMatch: matchReceiver.match(42)
+ordinaryMemberCaseOf: matchReceiver.caseOf(42)

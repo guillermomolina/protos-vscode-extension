@@ -16,6 +16,7 @@ FORBIDDEN_FAKE_KEYWORDS = {
     "throw", "async", "await", "var", "let", "const", "global", "import",
     "export", "in", "until", "return", "each", "eachStep",
     "Range", "InvertedRange",
+    "match", "caseOf", "Any", "Capture",
 }
 
 def fail(message):
@@ -129,10 +130,34 @@ def main():
     if sorted(language_scopes) != sorted(expected_reserved_rules):
         fail("language-token scope duplicated or misplaced")
 
-    serialized = json.dumps(grammar, ensure_ascii=False)
+    # Inspect grammar values, not JSON property names.
+    # "match" is a TextMate rule property and an ordinary
+    # contextual Protos identifier.
+    grammar_values = [
+        value
+        for _, value in collect(grammar)
+        if isinstance(value, str)
+    ]
+
+    rule_expressions = [
+        value
+        for key, value in collect(grammar)
+        if key in {"match", "begin", "end", "while"}
+        and isinstance(value, str)
+    ]
 
     for token in FORBIDDEN_FAKE_KEYWORDS:
-        if ('"' + token + '"') in serialized:
+        literal_token = re.compile(
+            r"(?<!\w)" + re.escape(token) + r"(?!\w)"
+        )
+
+        if (
+            token in grammar_values
+            or any(
+                literal_token.search(expression)
+                for expression in rule_expressions
+            )
+        ):
             fail(
                 "ordinary identifier promoted to explicit token: "
                 + token
@@ -191,6 +216,17 @@ def main():
         "namedArray: [item: 5]",
         "groupedArray: [(createdByArray: 5)]",
         "namedClosure((createdByCall: 1), second: 2)",
+        "match(1) { 0: 11; 1: 23; Any: 53 }",
+        "[\"data\", Capture]: payload => payload",
+        "match(1) { 1: () => 23 }",
+        "match(1) { 1: (() => 23) }",
+        "match(1) { 1: { value: 23 } }",
+        "match: (value, action:",
+        "caseOf: (value) => value",
+        "ordinaryMatch: match(42)",
+        "(match)(42) { 23 }",
+        "matchReceiver.match(42)",
+        "matchReceiver.caseOf(42)",
     )
     for marker in required_fixture:
         if marker not in fixture:
@@ -219,6 +255,7 @@ def main():
     print("BUG002_RESERVED_SCOPE_GUARD: PASS")
     print("BUG002_CONTEXTUAL_FIXTURES: PASS")
     print("CI002_D237_LEXICAL_FIXTURES: PASS")
+    print("CI003_CONTEXTUAL_MATCH_LEXICAL_FIXTURES: PASS")
     print("BUG002_OPERATOR_POLICY: BROAD_TEXTMATE_ONLY")
 
 if __name__ == "__main__":

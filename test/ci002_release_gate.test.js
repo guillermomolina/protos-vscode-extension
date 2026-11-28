@@ -10,6 +10,7 @@ const {
   FEATURE_IDS,
   NAMED_ARGUMENTS_REQUIRED_RELEASE,
   NAMED_ARGUMENT_FEATURE_IDS,
+  MATCH_REQUIRED_RELEASE,
   compareVersions,
   classifyLockedRelease
 } = require("../scripts/ci002_release_gate");
@@ -251,3 +252,20 @@ test(
     );
   }
 );
+
+
+test("CI003 match eligibility is not acceptance", () => {
+  assert.equal(MATCH_REQUIRED_RELEASE, "0.4.252");
+
+  for (const version of ["0.4.158", "0.4.192"]) {
+    const gate = classifyLockedRelease(fixture(version));
+    assert.equal(gate.eligibleForMatchTests, false);
+    assert.equal(gate.finalMatchAcceptance, "BLOCKED_RELEASE");
+  }
+
+  for (const version of ["0.4.252", "0.4.256"]) {
+    const gate = classifyLockedRelease(fixture(version));
+    assert.equal(gate.eligibleForMatchTests, true);
+    assert.equal(gate.finalMatchAcceptance, "NOT_RUN");
+  }
+});

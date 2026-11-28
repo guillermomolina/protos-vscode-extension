@@ -86,4 +86,87 @@ const NAMED_ARGUMENTS = [
   }
 ];
 
-module.exports = { BASELINE, FEATURES, NAMED_ARGUMENTS };
+const MATCH = [
+  {
+    id: "match-subject-and-capture",
+    invalid: "match(1) { 0: }\n",
+    valid:
+      'f: (subjectValue) => match(subjectValue) { "😀": 0; ' +
+      '[Capture]: (item) => item; Any: 0 }\n',
+    navigation: [
+      {
+        id: "subject",
+        token: "subjectValue",
+        read: 1,
+        declaration: 0,
+        references: true,
+        hover: "Proven binding\nClosure parameter: subjectValue"
+      },
+      {
+        id: "capture",
+        token: "item",
+        read: 1,
+        declaration: 0,
+        references: true,
+        hover: "Proven binding\nClosure parameter: item"
+      },
+      {
+        id: "literal-key",
+        token: '"😀"',
+        read: 0,
+        hover: "Syntax\nString literal"
+      }
+    ]
+  },
+  {
+    id: "match-action-local-scopes",
+    invalid: "match(1) { 0: 1\n",
+    valid:
+      "f: (value) => {\n" +
+      "    match(value) {\n" +
+      "        0: (local: 1) + local\n" +
+      "        Any: (local: 2) + local\n" +
+      "    }\n" +
+      "}\n",
+    navigation: [
+      {
+        id: "first-action-local",
+        token: "local",
+        read: 1,
+        declaration: 0
+      },
+      {
+        id: "second-action-local",
+        token: "local",
+        read: 3,
+        declaration: 2
+      }
+    ]
+  },
+  {
+    id: "match-contextual-versus-ordinary",
+    invalid: "match(1) { Any: (\n",
+    valid:
+      "match: (v, b) => b()\n" +
+      "(match)(1) { 2 }\n" +
+      "match(1) { Any: 2 }\n",
+    navigation: [
+      {
+        id: "grouped-ordinary-match",
+        token: "match",
+        read: 1,
+        declaration: 0
+      },
+      {
+        id: "contextual-header",
+        token: "match",
+        read: 2,
+        noDefinition: true
+      }
+    ]
+  }
+];
+
+module.exports = {
+  BASELINE, FEATURES, NAMED_ARGUMENTS, MATCH
+};

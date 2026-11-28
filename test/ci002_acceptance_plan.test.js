@@ -16,24 +16,28 @@ assert.ok(begin >= 0 && end > begin);
 
 const build = new Function(
   "ROOT", "fs", "path", "ci002", "BASELINE", "FEATURES",
-  "NAMED_ARGUMENTS", "SIGNATURE_CASES",
+  "NAMED_ARGUMENTS", "SIGNATURE_CASES", "MATCH",
   source.slice(begin, end) + "\nreturn scenarios;"
 );
 
 const cases = require("../scripts/ci002_diagnostics_cases");
 const signatures = require("./ci002_named_signature_cases");
 
-function plan(eligible, namedEligible = false) {
+function plan(
+  eligible, namedEligible = false, matchEligible = false
+) {
   return build(
     root, fs, path,
     {
       eligibleForFeatureTests: eligible,
-      eligibleForNamedArgumentTests: namedEligible
+      eligibleForNamedArgumentTests: namedEligible,
+      eligibleForMatchTests: matchEligible
     },
     cases.BASELINE,
     cases.FEATURES,
     cases.NAMED_ARGUMENTS,
-    signatures
+    signatures,
+    cases.MATCH
   );
 }
 
@@ -172,4 +176,91 @@ test("all scenarios reference existing harnesses and validators", () => {
       );
     }
   }
+});
+
+
+test("CI003 match scenarios require a qualifying release", () => {
+  const old = plan(true, true, false);
+  assert.equal(old.length, 15);
+  assert.ok(
+    old.every(row => !row.name.startsWith("ci003-"))
+  );
+
+  const eligible = plan(true, true, true);
+  assert.equal(eligible.length, 19);
+
+  const match = eligible.filter(
+    row => row.name.startsWith("ci003-match-")
+  );
+
+  assert.deepEqual(
+    match.map(row => row.name).sort(),
+    [
+      "ci003-match-debug",
+      "ci003-match-format",
+      "ci003-match-lsp",
+      "ci003-match-run"
+    ]
+  );
+
+  assert.equal(
+    new Set(eligible.map(row => row.name)).size,
+    eligible.length
+  );
+
+  for (const row of match) {
+    assert.equal(row.runtimeKind, "locked-runtime");
+    assert.ok(
+      fs.statSync(
+        path.join(root, "test", row.makeHarness)
+      ).isFile()
+    );
+    assert.ok(
+      fs.statSync(
+        path.join(root, "test", row.validator)
+      ).isFile()
+    );
+  }
+});
+
+test("CI003 Run, Debug and formatting reuse existing harnesses", () => {
+  const rows = new Map(
+    plan(true, true, true).map(row => [row.name, row])
+  );
+
+  const run = rows.get("ci003-match-run");
+  assert.equal(run.ci002RunFeature, true);
+  assert.match(run.fixture, /sabcB/);
+  assert.match(run.fixture, /CI003_CONTEXTUAL_MATCH_ASSERTIONS_COMPLETED/);
+
+  const debug = rows.get("ci003-match-debug");
+  assert.equal(debug.ci002ExpectedLocalValue, "23");
+  assert.equal(debug.fixture.split("\n")[1], "print(x)");
+
+  const format = rows.get("ci003-match-format");
+  assert.equal(format.formattingMode, "real");
+  assert.equal(
+    format.unsavedExpected,
+    "match(x) { 0: 1; Any: 2 }\n"
+  );
+  assert.match(format.saveExpected, /\/\* d \*\//);
+  assert.ok(format.saveExpected.includes("(match)(x) { body }"));
+});
+
+
+test("CI003 LSP uses the real runtime and existing diagnostics harness", () => {
+  const scenario = plan(true, true, true).find(
+    row => row.name === "ci003-match-lsp"
+  );
+
+  assert.equal(scenario.formattingMode, "ci002-diagnostics");
+  assert.equal(scenario.runtimeKind, "locked-runtime");
+  assert.equal(scenario.ci002Kind, "contextual-match");
+  assert.equal(scenario.fixtureName, "Main.protos");
+  assert.equal(scenario.ci002Cases.length, 3);
+
+  assert.equal(
+    scenario.ci002Cases.flatMap(row => row.navigation).length,
+    7
+  );
 });

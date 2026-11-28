@@ -1,0 +1,117 @@
+// CI003: contextual match through installed VSIX.
+// Canonical semantics belong to guillermomolina/protos.
+
+Assertions: import("std:test/assertions")
+
+classify: (code) => {
+    match(code) {
+        0: 11
+        1: 23
+        2: 37
+        Any: 53
+    }
+}
+
+classifyExplicit: (code) => {
+    code.caseOf(%{
+        0: () => 11
+        1: () => 23
+        2: () => 37
+        Any: () => 53
+    })
+}
+
+Assertions.require(classify(0) == 11)
+Assertions.require(classify(1) == 23)
+Assertions.require(classify(2) == 37)
+Assertions.require(classify(9) == 53)
+
+for(code in [0, 1, 2, 9]) {
+    Assertions.require(
+        classify(code) == classifyExplicit(code)
+    )
+}
+
+describe: (value) => {
+    match(value) {
+        ["data", Capture]: payload => payload
+        ["sum", Capture, Capture]: (a, b) => a + b
+        Any: null
+    }
+}
+
+Assertions.require(describe(["data", 42]) == 42)
+Assertions.require(describe(["sum", 10, 20]) == 30)
+Assertions.require(describe(["unknown"]) === null)
+
+log: ""
+
+selected: match(1) {
+    0: log = log + "zero"
+    1: log = log + "one"
+    Any: log = log + "other"
+}
+
+Assertions.require(selected == "one")
+Assertions.require(log == "one")
+
+log = ""
+
+subject: () => {
+    log = log + "s"
+    2
+}
+
+key: (name, value) => {
+    log = log + name
+    value
+}
+
+result: match(subject()) {
+    key("a", 1): log = log + "A"
+    key("b", 2): log = log + "B"
+    key("c", 3): log = log + "C"
+}
+
+Assertions.require(result == "sabcB")
+Assertions.require(log == "sabcB")
+
+handler: () => 5
+
+Assertions.require(
+    match(1) { 1: handler } === handler
+)
+
+Assertions.require(
+    match(1) { 1: handler() } == 5
+)
+
+Assertions.require(
+    match(1) { 1: (() => 7) } == 7
+)
+
+object: match(1) { 1: { x: 10 } }
+Assertions.require(object.x == 10)
+
+nested: match(0) {
+    0: match(1) {
+        1: "nested"
+        Any: "inner fallback"
+    }
+    Any: "outer fallback"
+}
+
+Assertions.require(nested == "nested")
+
+match: (value, action: () => 0) => value + action()
+
+Assertions.require(match(42) == 42)
+Assertions.require((match)(40) { 2 } == 42)
+
+receiver: {
+    match: (value) => value + 1
+}
+
+Assertions.require(receiver.match(41) == 42)
+
+print("CI003_CONTEXTUAL_MATCH_ASSERTIONS_COMPLETED")

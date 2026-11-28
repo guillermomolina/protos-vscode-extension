@@ -106,6 +106,107 @@
         "explicit-grouping",
         "structural-whitespace"
       ]
+    },
+    {
+      "name": "contextual-match-compact",
+      "source": "match( x ){0:1;Any:2}",
+      "expected": "match(x) { 0: 1; Any: 2 }\n",
+      "preserve": [
+        "match(x)",
+        ";",
+        "Any"
+      ],
+      "covers": [
+        "contextual-match",
+        "semicolon"
+      ]
+    },
+    {
+      "name": "contextual-match-empty",
+      "source": "match(x){}",
+      "expected": "match(x) {}\n",
+      "preserve": [
+        "match(x) {}"
+      ],
+      "covers": [
+        "contextual-match"
+      ]
+    },
+    {
+      "name": "contextual-match-actions",
+      "source": "match(x){\n0:{ x: 10 }\n[Capture]:(k=>k)\n[Capture, Capture]:(a,b)=>a+b\nAny:null\n}",
+      "expected": "match(x) {\n    0: { x: 10 }\n    [Capture]: (k => k)\n    [Capture, Capture]: (a, b) => a + b\n    Any: null\n}\n",
+      "preserve": [
+        "0: { x: 10 }",
+        "[Capture]: (k => k)",
+        "(a, b) => a + b"
+      ],
+      "covers": [
+        "contextual-match",
+        "structural-capture",
+        "closure-source-form",
+        "explicit-grouping",
+        "logical-newline"
+      ]
+    },
+    {
+      "name": "contextual-match-nested",
+      "source": "match(a){\n0:match(b){1:2\nAny:3}\nAny:4\n}",
+      "expected": "match(a) {\n    0: match(b) {\n        1: 2\n        Any: 3\n    }\n    Any: 4\n}\n",
+      "preserve": [
+        "match(a)",
+        "match(b)"
+      ],
+      "covers": [
+        "contextual-match",
+        "logical-newline"
+      ]
+    },
+    {
+      "name": "contextual-match-header-comments",
+      "source": "match /* a */ (/* b */ x /* c */) /* d */ {Any:1}",
+      "expected": "match /* a */ (/* b */ x /* c */) /* d */ { Any: 1 }\n",
+      "preserve": [
+        "/* a */",
+        "/* b */",
+        "/* c */",
+        "/* d */"
+      ],
+      "covers": [
+        "contextual-match",
+        "block-comment",
+        "comment-placement"
+      ]
+    },
+    {
+      "name": "contextual-match-ordinary-call-escape",
+      "source": "(match)(x){body}",
+      "expected": "(match)(x) { body }\n",
+      "preserve": [
+        "(match)(x)",
+        "{ body }"
+      ],
+      "covers": [
+        "explicit-grouping",
+        "trailing-closure"
+      ]
+    },
+    {
+      "name": "contextual-match-comment-boundaries",
+      "source": "match(x) {\n    0: match(y) { /* inner */ Any: 10 }\n    // between\n    Any: /* outer */ 20\n}",
+      "expected": "match(x) {\n    0: match(y) { /* inner */ Any: 10 }\n    // between\n    Any: /* outer */ 20\n}\n",
+      "preserve": [
+        "/* inner */",
+        "// between",
+        "/* outer */"
+      ],
+      "covers": [
+        "contextual-match",
+        "comment-placement",
+        "line-comment",
+        "block-comment",
+        "logical-newline"
+      ]
     }
   ],
   "invalid": {

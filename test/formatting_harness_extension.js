@@ -525,6 +525,213 @@ async function activateReal(config) {
 }
 
 
+// CI003: use the installed extension's real LSP providers.
+async function validateMatchNavigation(doc, source, check) {
+  function offset(token, occurrence) {
+    let at = -1;
+
+    for (let i = 0; i <= occurrence; i++) {
+      at = source.indexOf(token, at + 1);
+      if (at < 0) {
+        throw new Error("Missing navigation token: " + token);
+      }
+    }
+
+    return at;
+  }
+
+  function rangeAt(at, length) {
+    return new vscode.Range(
+      doc.positionAt(at),
+      doc.positionAt(at + length)
+    );
+  }
+
+  function coordinates(range) {
+    return [
+      range.start.line,
+      range.start.character,
+      range.end.line,
+      range.end.character
+    ];
+  }
+
+  function key(range) {
+    return JSON.stringify(coordinates(range));
+  }
+
+  const version = doc.version;
+  const readOffset = offset(check.token, check.read);
+  const position = doc.positionAt(readOffset);
+  const readRange = rangeAt(
+    readOffset, check.token.length
+  );
+
+  // JavaScript string offsets and LSP columns are UTF-16.
+  const prefix = source.slice(0, readOffset);
+  const lines = prefix.split("\n");
+  const expectedPosition = [
+    lines.length - 1,
+    lines[lines.length - 1].length
+  ];
+
+  if (
+    position.line !== expectedPosition[0] ||
+    position.character !== expectedPosition[1]
+  ) {
+    throw new Error(check.id + ": UTF-16 mismatch");
+  }
+
+  const declarationRange =
+    check.declaration === undefined
+      ? null
+      : rangeAt(
+          offset(check.token, check.declaration),
+          check.token.length
+        );
+
+  const sameDocument = uri =>
+    uri && uri.toString() === doc.uri.toString();
+
+  let accepted = null;
+  const lastObserved = {};
+
+  try {
+    await waitFor(async () => {
+    if (
+      doc.version !== version ||
+      doc.getText() !== source
+    ) {
+      throw new Error(check.id + ": stale document");
+    }
+
+    const evidence = {
+      id: check.id,
+      status: "PASS",
+      position: expectedPosition,
+      documentVersion: version,
+      referenceRange: coordinates(readRange)
+    };
+
+    if (declarationRange || check.noDefinition) {
+      const definitions = await vscode.commands.executeCommand(
+        "vscode.executeDefinitionProvider",
+        doc.uri,
+        position
+      ) || [];
+
+      lastObserved.definitions = definitions;
+
+      if (check.noDefinition) {
+        if (definitions.length !== 0) return false;
+        evidence.definitionAbsent = true;
+      } else {
+        if (definitions.length !== 1) return false;
+
+        const location = definitions[0];
+        const uri = location.targetUri || location.uri;
+        const range =
+          location.targetSelectionRange || location.range;
+
+        if (
+          !sameDocument(uri) ||
+          !range ||
+          key(range) !== key(declarationRange)
+        ) return false;
+
+        evidence.definitionRange = coordinates(range);
+      }
+    }
+
+    if (check.references) {
+      const references = await vscode.commands.executeCommand(
+        "vscode.executeReferenceProvider",
+        doc.uri,
+        position
+      ) || [];
+
+      lastObserved.referenceResponse = references;
+
+      if (
+        references.length === 0 ||
+        references.some(row => !sameDocument(row.uri))
+      ) return false;
+
+      lastObserved.references = references;
+
+      const actual = references.map(row => key(row.range));
+      const allowed = new Set([
+        key(readRange), key(declarationRange)
+      ]);
+
+      // VS Code controls whether the declaration is included.
+      // Require the real read and reject unrelated occurrences.
+      if (
+        !actual.includes(key(readRange)) ||
+        actual.some(value => !allowed.has(value)) ||
+        new Set(actual).size !== actual.length
+      ) return false;
+
+      evidence.references = references.map(
+        row => coordinates(row.range)
+      );
+    }
+
+    if (check.hover) {
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        doc.uri,
+        position
+      ) || [];
+
+      // vscode-languageclient converts LSP PlainText
+      // using MarkdownString.appendText. Compare the exact
+      // VS Code representation, not raw protocol text.
+      const expectedMarkdown =
+        new vscode.MarkdownString()
+          .appendText(check.hover).value;
+
+      const hover = hovers.find(row =>
+        row.range &&
+        key(row.range) === key(readRange) &&
+        row.contents.length === 1 &&
+        row.contents[0].value === expectedMarkdown
+      );
+
+      lastObserved.hover = {
+        expectedMarkdown,
+        actual: hovers
+      };
+
+      if (!hover) return false;
+
+      evidence.hoverRange = coordinates(hover.range);
+      evidence.hoverExpected = check.hover;
+      evidence.hoverMarkdown = hover.contents[0].value;
+    }
+
+    if (
+      doc.version !== version ||
+      doc.getText() !== source
+    ) {
+      throw new Error(check.id + ": snapshot changed");
+    }
+
+    accepted = evidence;
+    return true;
+    }, check.id + " real match navigation", 30000);
+  } catch (error) {
+    throw new Error(
+      check.id + ": " + error.message +
+      "; last observed=" + JSON.stringify(lastObserved),
+      { cause: error }
+    );
+  }
+
+  return accepted;
+}
+
+
 async function activateCi002Diagnostics(config) {
   const result = {
     status: "running",
@@ -679,10 +886,21 @@ async function activateCi002Diagnostics(config) {
           throw new Error(c.id + ": repaired buffer differs");
         }
 
+        const navigation = [];
+
+        for (const check of c.navigation || []) {
+          navigation.push(
+            await validateMatchNavigation(
+              doc, c.valid, check
+            )
+          );
+        }
+
         result.cases.push({
           id: c.id,
           status: "PASS",
-          range: actual
+          range: actual,
+          navigation
         });
       }
     } finally {

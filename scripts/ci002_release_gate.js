@@ -20,6 +20,9 @@ const FEATURE_IDS = Object.freeze([
 
 const NAMED_ARGUMENTS_REQUIRED_RELEASE = "0.3.440";
 
+// First official release verified to include I176.
+const MATCH_REQUIRED_RELEASE = "0.4.252";
+
 const NAMED_ARGUMENT_FEATURE_IDS = Object.freeze([
   "named-mixed-binding",
   "named-grouped-slot-creation",
@@ -156,7 +159,17 @@ function classifyLockedRelease(lock) {
   const namedStatus =
     namedEligible ? "NOT_RUN" : "BLOCKED_RELEASE";
 
+  const matchEligible =
+    compareVersions(
+      lock.release_version,
+      MATCH_REQUIRED_RELEASE
+    ) >= 0;
+
   return {
+    matchRequiredRelease: MATCH_REQUIRED_RELEASE,
+    eligibleForMatchTests: matchEligible,
+    finalMatchAcceptance:
+      matchEligible ? "NOT_RUN" : "BLOCKED_RELEASE",
     requiredRelease: REQUIRED_RELEASE,
     lockedRelease: lock.release_version,
     lockedTag: lock.release_tag,
@@ -183,6 +196,7 @@ module.exports = {
   FEATURE_IDS,
   NAMED_ARGUMENTS_REQUIRED_RELEASE,
   NAMED_ARGUMENT_FEATURE_IDS,
+  MATCH_REQUIRED_RELEASE,
   compareVersions,
   classifyLockedRelease
 };

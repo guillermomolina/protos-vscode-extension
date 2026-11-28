@@ -17,7 +17,8 @@ const { classifyLockedRelease } = require("./ci002_release_gate");
 const {
   BASELINE,
   FEATURES,
-  NAMED_ARGUMENTS
+  NAMED_ARGUMENTS,
+  MATCH
 } = require("./ci002_diagnostics_cases");
 const SIGNATURE_CASES =
   require("../test/ci002_named_signature_cases");
@@ -460,6 +461,41 @@ async function runScenario(
           "editor.formatOnSave": true
         }
       }
+    );
+  }
+
+  if (spec.ci002Kind === "contextual-match") {
+    const metadata = [
+      ["package.toml", Buffer.from("root metadata\n")],
+      ["protos.lock", Buffer.from("lock metadata\n")]
+    ];
+
+    const digest = crypto.createHash("sha256");
+    digest.update("protos-project-metadata-v1\n");
+
+    for (const [filename, content] of metadata) {
+      const file = Buffer.from(filename, "utf8");
+      fs.writeFileSync(
+        path.join(scenarioRoot, filename),
+        content
+      );
+      digest.update(String(file.length) + ":");
+      digest.update(file);
+      digest.update("\n");
+      digest.update(String(content.length) + ":");
+      digest.update(content);
+      digest.update("\n");
+    }
+
+    fs.writeFileSync(
+      path.join(scenarioRoot, "protos.project"),
+      "project-format 1\n" +
+      "resolution-input protos-resolution-input-v1 sha256:" +
+      "0123456789abcdef".repeat(4) + "\n" +
+      "metadata-content protos-project-metadata-v1 sha256:" +
+      digest.digest("hex") + "\n\n" +
+      'root workspace "root"\n',
+      "utf8"
     );
   }
 
@@ -1148,6 +1184,81 @@ async function main() {
     });
   }
 
+  if (ci002.eligibleForMatchTests) {
+    scenarios.push({
+      name: "ci003-match-lsp",
+      heading: "CI003 REAL CONTEXTUAL MATCH LSP",
+      makeHarness: "formatting_harness_make_vsix.py",
+      validator: "ci002_diagnostics_validate.py",
+      configPath: "/tmp/protos-vscode-lm011-d2.json",
+      fixtureName: "Main.protos",
+      fixture: "value: 1\n",
+      timeoutMilliseconds: 240000,
+      runtimeKind: "locked-runtime",
+      formattingMode: "ci002-diagnostics",
+      ci002Kind: "contextual-match",
+      ci002Cases: MATCH
+    });
+
+    scenarios.push({
+      name: "ci003-match-run",
+      heading: "CI003 REAL CONTEXTUAL MATCH EXECUTION",
+      makeHarness: "clean_run_make_vsix.py",
+      validator: "ci002_run_validate.py",
+      configPath: "/tmp/protos-vscode-i3b.json",
+      fixtureName: "ci003-match-run.protos",
+      fixture: fs.readFileSync(
+        path.join(
+          ROOT, "test", "fixtures",
+          "ci003_match_run.protos"
+        ),
+        "utf8"
+      ),
+      timeoutMilliseconds: 120000,
+      runtimeKind: "locked-runtime",
+      ci002RunFeature: true
+    });
+
+    scenarios.push({
+      name: "ci003-match-debug",
+      heading: "CI003 REAL CONTEXTUAL MATCH DEBUG",
+      makeHarness: "debug_harness_make_vsix.py",
+      validator: "debug_harness_validate.py",
+      configPath: "/tmp/protos-vscode-i3c.json",
+      fixtureName: "ci003-match-debug.protos",
+      fixture:
+        "x: match(1) { 0: 11; 1: 23; Any: 53 }\n" +
+        "print(x)\n" +
+        'print("done")\n',
+      timeoutMilliseconds: 120000,
+      runtimeKind: "locked-runtime",
+      ci002ExpectedLocalValue: "23"
+    });
+
+    scenarios.push({
+      name: "ci003-match-format",
+      heading: "CI003 REAL CONTEXTUAL MATCH FORMATTING",
+      makeHarness: "formatting_harness_make_vsix.py",
+      validator: "formatting_real_harness_validate.py",
+      configPath: "/tmp/protos-vscode-lm011-d2.json",
+      fixtureName: "ci003-match-format.protos",
+      fixture: "diskValue: 9\n",
+      timeoutMilliseconds: 120000,
+      runtimeKind: "locked-runtime",
+      formattingMode: "real",
+      unsavedSource:
+        "match( x ){0:1;Any:2}",
+      unsavedExpected:
+        "match(x) { 0: 1; Any: 2 }\n",
+      saveSource:
+        "match /* a */ (/* b */ x /* c */) /* d */ {Any:1}\n" +
+        "(match)(x){body}",
+      saveExpected:
+        "match /* a */ (/* b */ x /* c */) /* d */ { Any: 1 }\n" +
+        "(match)(x) { body }\n"
+    });
+  }
+
   const selectedScenarios = ci002Focal
     ? scenarios.filter(
         spec => spec.name === "ci002-lsp-baseline"
@@ -1219,6 +1330,23 @@ async function main() {
     }
   }
 
+  const requiredMatchScenarios = [
+    "ci003-match-lsp",
+    "ci003-match-run",
+    "ci003-match-debug",
+    "ci003-match-format"
+  ];
+
+  const fullAcceptance = !ci002Focal && !ci002D237Focal;
+
+  if (fullAcceptance && ci002.eligibleForMatchTests) {
+    for (const name of requiredMatchScenarios) {
+      if (!selectedScenarios.some(row => row.name === name)) {
+        throw new Error("CI003 missing scenario: " + name);
+      }
+    }
+  }
+
   const scenarioResults = [];
 
   for (const spec of selectedScenarios) {
@@ -1249,6 +1377,27 @@ async function main() {
       }
     }
   }
+
+  const matchCompleted = requiredMatchScenarios.every(
+    name => scenarioResults.some(
+      row => row.name === name && row.status === "PASS"
+    )
+  );
+
+  if (
+    fullAcceptance &&
+    ci002.eligibleForMatchTests &&
+    !matchCompleted
+  ) {
+    throw new Error("CI003 required acceptance is incomplete");
+  }
+
+  const matchFinalStatus =
+    !ci002.eligibleForMatchTests
+      ? "BLOCKED_RELEASE"
+      : fullAcceptance && matchCompleted
+        ? "PASS"
+        : "NOT_RUN";
 
   const namedCompleted = new Set(
     scenarioResults.map(row => row.name)
@@ -1312,7 +1461,8 @@ async function main() {
       baselineScenarios: scenarioResults
         .filter((scenario) =>
           !scenario.name.endsWith("-features") &&
-          !scenario.name.startsWith("ci002-named-")
+          !scenario.name.startsWith("ci002-named-") &&
+          !scenario.name.startsWith("ci003-match-")
         )
         .map((scenario) => scenario.name),
       featureScenarios: scenarioResults
@@ -1350,6 +1500,13 @@ async function main() {
       namedDebugAcceptance:
         namedScenarioStatus("ci002-named-debug"),
       ...ci002,
+      vsixSourceDirty: Boolean(runCapture(
+        "git", ["status", "--porcelain"]
+      )),
+      finalMatchAcceptance: matchFinalStatus,
+      matchScenarios: scenarioResults
+        .filter(row => row.name.startsWith("ci003-match-"))
+        .map(row => row.name),
       finalNamedArgumentAcceptance: namedFinalStatus,
       namedArgumentFeatures: ci002.namedArgumentFeatures.map(
         feature => ({
@@ -1373,6 +1530,7 @@ async function main() {
     "CI002_D237_ACCEPTANCE=" +
     namedFinalStatus
   );
+  console.log("CI003_MATCH_ACCEPTANCE=" + matchFinalStatus);
   console.log(
     "CI002_EVIDENCE=" +
     path.join(ACCEPTANCE_ROOT, "ci002-evidence.json")
